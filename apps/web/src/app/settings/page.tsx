@@ -19,6 +19,7 @@ export default function SettingsPage() {
   const submitting = useRef(false);
   const [preferences, setPreferences] = useState<Preferences | null>(null), [recipient, setRecipient] = useState("");
   const [interval, setInterval] = useState("60"), [saving, setSaving] = useState(false), [notice, setNotice] = useState("");
+  const [preferencesState, setPreferencesState] = useState<"loading" | "ready" | "off" | "unavailable">("loading"), [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -26,16 +27,24 @@ export default function SettingsPage() {
       if (controller.signal.aborted) return;
       if (!value) { router.replace("/login"); router.refresh(); return; }
       setSession(value);
-      if (value.configuracoesHabilitadas) {
+      if (!value.configuracoesHabilitadas) { setPreferencesState("off"); return; }
+      try {
         const data = await loadPreferences(controller.signal);
-        if (!controller.signal.aborted) { setPreferences(data); setNotifications(data.notificacoesAtivas); setAutoSync(data.atualizacaoAutomatica);
-          setRupturaQty(String(data.limiteRuptura)); setRecipient(data.emailNotificacoes ?? ""); setInterval(String(data.intervaloSegundos)); }
+        if (controller.signal.aborted) return;
+        setPreferences(data); setNotifications(data.notificacoesAtivas); setAutoSync(data.atualizacaoAutomatica);
+        setRupturaQty(String(data.limiteRuptura)); setRecipient(data.emailNotificacoes ?? ""); setInterval(String(data.intervaloSegundos));
+        setPreferencesState("ready");
+      } catch {
+        if (!controller.signal.aborted) setPreferencesState("unavailable");
       }
     }).catch(() => {
       if (!controller.signal.aborted) setError("Não foi possível carregar a conta.");
     });
     return () => controller.abort();
-  }, [router]);
+  }, [router, attempt]);
+
+  function retryPreferences() { setPreferencesState("loading"); setAttempt(current => current + 1); }
+  const initials = (session?.loja.nomeLoja ?? "").trim().split(/\s+/).slice(0, 2).map(word => word[0]?.toUpperCase() ?? "").join("") || "?";
 
   async function save() {
     if (!preferences || saving) return; setSaving(true); setError(""); setNotice("");
@@ -80,7 +89,7 @@ export default function SettingsPage() {
       </div>
 
       <div className={`${styles.card} ${styles.account}`}>
-        <div className={styles.avatar}>NS</div>
+        <div className={styles.avatar} aria-hidden="true">{initials}</div>
         <div>
           <p className={styles.accountName}>Minha conta</p>
           <p className={styles.accountSubtitle}>Loja: {session?.loja.nomeLoja ?? "Carregando..."}</p>
@@ -88,7 +97,14 @@ export default function SettingsPage() {
       </div>
 
       <div className={`${styles.card} ${styles.list}`}>
-        {!preferences && <p className={styles.itemSubtitle} role={session ? undefined : "status"}>{!session ? "Carregando preferências..." : "Preferências indisponíveis. Solicite a habilitação à administração."}</p>}
+        {preferencesState === "loading" && <p className={styles.itemSubtitle} role="status">Carregando preferências...</p>}
+        {preferencesState === "off" && <p className={styles.itemSubtitle}>Preferências ainda não habilitadas para esta loja.</p>}
+        {preferencesState === "unavailable" && <div className={styles.unavailable}>
+          <p className={styles.itemTitle}>Preferências indisponíveis no momento</p>
+          <p className={styles.itemSubtitle}>Enquanto isso, o app usa os valores padrão: estoque baixo em 0 e sem atualização automática.</p>
+          <button type="button" onClick={retryPreferences}>Tentar novamente</button>
+        </div>}
+        {preferences && <>
         <div className={styles.item}>
           <span className={styles.itemIcon}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -164,7 +180,7 @@ export default function SettingsPage() {
         <div className={styles.item}><label>Destinatário<input type="email" value={recipient} onChange={event => setRecipient(event.target.value)} disabled={!preferences || saving} /></label></div>
         <div className={styles.item}><label>Intervalo da tela, em segundos<input type="number" min={60} max={3600} value={interval} onChange={event => setInterval(event.target.value)} disabled={!preferences || saving} /></label></div>
         <p className={styles.itemSubtitle}>O estoque é atualizado com a página aberta. Com a tela fechada, os alertas dependem do monitoramento diário.</p>
-        {preferences && <><button type="button" disabled={saving} onClick={() => void save()}>Salvar preferências</button>
+        <button type="button" disabled={saving} onClick={() => void save()}>Salvar preferências</button>
           <p>{preferences.envioConfigurado ? "Envio configurado. Confirme o recebimento no e-mail informado." : "Envio de notificações ainda não configurado ou habilitado."}</p>
           <button type="button" disabled={saving || !preferences.envioConfigurado || !preferences.notificacoesAtivas} onClick={() => void monitor()}>Verificar estoque agora</button>
           <p>Última verificação: {preferences.monitorEm ? new Date(preferences.monitorEm).toLocaleString("pt-BR") : "não executada"} · {preferences.monitorResultado === "completo" ? "concluída" : preferences.monitorResultado === "parcial" ? "parcial: há produtos a conferir" : "sem resultado confirmado"}</p>

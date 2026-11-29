@@ -17,7 +17,7 @@ export default function DashboardPage() {
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [settingsEnabled, setSettingsEnabled] = useState(false);
-  const { preferences, error: preferencesError } = usePreferences(settingsEnabled);
+  const { preferences } = usePreferences(settingsEnabled);
   useEffect(() => {
     const controller = new AbortController();
     void carregarSessao(undefined, { signal: controller.signal }).then(session => { if (!controller.signal.aborted) setSettingsEnabled(session?.configuracoesHabilitadas === true); }).catch(() => {});
@@ -50,7 +50,6 @@ export default function DashboardPage() {
     return () => window.clearInterval(timer);
   }, [preferences, loading]);
   return <div className={styles.container} aria-busy={loading}>
-    {preferencesError && <p role="alert">O alerta de estoque pode estar desatualizado. <Link href="/settings">Conferir configurações</Link></p>}
     <div className={styles.header}>
       <div><h1 className={styles.title}>Minha loja</h1></div>
       <button className={styles.refreshButton} type="button" disabled={loading} onClick={atualizar}>Atualizar</button>

@@ -198,3 +198,7 @@
 .container > [role="alert"] { color: #9f1239; background: #fff1f2; }
 .container > [role="status"] { color: #3730a3; background: #eef2ff; }
 
+.unavailable { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; padding: 1rem 1.1rem; }
+.unavailable p { margin: 0; }
+.unavailable button { margin-top: 0.5rem; min-height: 44px; padding: 0.6rem 1rem; color: var(--purple); background: white; border: 1px solid var(--border-color); border-radius: 8px; font-weight: 600; cursor: pointer; }
+.unavailable button:hover { background: #eef2ff; }

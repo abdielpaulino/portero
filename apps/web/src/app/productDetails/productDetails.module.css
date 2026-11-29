@@ -231,3 +231,13 @@
   color: var(--purple);
   font-weight: 700;
 }
+
+.backBtn { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--dark-font); }
+.backBtn:hover, .stockLink:hover:not(:disabled), .section button:hover:not(:disabled) { background: #eef2ff; }
+.noImage { margin: 0; font-size: 0.85rem; color: var(--light-font); }
+.decrease label { display: block; font-size: 0.85rem; font-weight: 600; color: var(--dark-font); }
+.decrease p { color: var(--light-font); font-size: 0.82rem; }
+.decrease > button, .decrease button[type="submit"] { background: var(--purple); color: white; border-color: var(--purple); }
+.decrease > button { width: 100%; }
+.decrease > button:hover:not(:disabled), .decrease button[type="submit"]:hover:not(:disabled) { background: #4338ca; }
+.decrease a { display: inline-block; margin-top: 0.5rem; font-size: 0.82rem; }

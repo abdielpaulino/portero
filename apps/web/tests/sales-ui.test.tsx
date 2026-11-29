@@ -55,8 +55,13 @@ async function mount(view: React.ReactNode) {
       input.dispatchEvent(new browser.Event(input.tagName === "SELECT" ? "change" : "input", { bubbles: true }) as unknown as Event);
     });
   }
+  async function choose(id: string) {
+    const head = container.querySelector<HTMLButtonElement>(`button[data-product="${id.split(":")[0]}"]`)!;
+    if (head.getAttribute("aria-expanded") !== "true") await act(() => head.click());
+    await act(() => container.querySelector<HTMLButtonElement>(`button[data-variant="${id}"]`)!.click());
+  }
   async function submit() { await act(() => container.querySelector("form")!.dispatchEvent(new browser.Event("submit", { bubbles: true, cancelable: true }) as unknown as Event)); }
-  return { container, click, fill, submit, async close() { await act(() => root.unmount()); container.remove(); } };
+  return { container, click, fill, choose, submit, async close() { await act(() => root.unmount()); container.remove(); } };
 }
 function mockSales(handler: (url: string, init?: RequestInit) => Response | Promise<Response>, price = 10) {
   globalThis.fetch = async (url, init) => {
@@ -71,7 +76,7 @@ const storage = "portero:venda:10:1", requestKey = "11111111-1111-4111-8111-1111
 const draft = { canal: "WhatsApp", formaPagamento: "Pix", moeda: "BRL", vendidaEm: "2026-11-01T12:00:00Z", descontoVenda: "0.00",
   pagamento: { situacao: "pendente", valorRecebido: "0.00" }, itens: [{ produtoId: "100", varianteId: "101", quantidade: 1, precoUnitario: "10.00", desconto: "0.00" }] };
 async function begin(view: View) {
-  await view.click("Nova venda"); await view.fill("Produto e variante", item.id); await view.click("Adicionar item"); await view.click("Continuar");
+  await view.click("Nova venda"); await view.choose(item.id); await view.click("Adicionar item"); await view.click("Continuar");
   await view.fill("Data da venda", "2026-11-01T12:00");
 }
 async function paymentStep(view: View) { await view.click("Continuar"); await view.fill("Canal", "WhatsApp"); await view.fill("Forma de pagamento", "Pix"); }
@@ -168,11 +173,11 @@ it("seleção mostra foto e tamanho corretos; imagem quebrada ou ausente usa alt
     : Response.json({ page: 1, hasMore: false, items: [] });
   const view = await mount(<Sales />);
   try {
-    await view.click("Nova venda"); await view.fill("Produto e variante", "100:101"); assert.ok(view.container.querySelector('img[src="/luva-9.jpg"]'));
-    await view.fill("Produto e variante", "100:102"); assert.match(view.container.textContent!, /Tamanho: 10LUVA-10Estoque: 0/);
+    await view.click("Nova venda"); await view.choose("100:101"); assert.ok(view.container.querySelector('img[src="/luva-9.jpg"]'));
+    await view.choose("100:102"); assert.match(view.container.textContent!, /Tamanho: 10LUVA-10Estoque: 0/);
     const img = view.container.querySelector('img[src="/luva-10.jpg"]')!; await act(() => img.dispatchEvent(new browser.Event("error") as unknown as Event));
     assert.ok(view.container.querySelector('[aria-label="Produto sem foto"]')); await view.click("Adicionar item");
-    await view.fill("Produto e variante", "200:201"); assert.ok(view.container.querySelector('[aria-label="Produto sem foto"]')); await view.click("Adicionar item");
+    await view.choose("200:201"); assert.ok(view.container.querySelector('[aria-label="Produto sem foto"]')); await view.click("Adicionar item");
     assert.equal(view.container.querySelectorAll("article").length, 2);
   } finally { await view.close(); }
 });
@@ -377,7 +382,7 @@ function operationalMock(options: { count?: number; fail?: number; lost?: number
 }
 async function prepareOperational(view: View, catalog: typeof item[]) {
   await view.click("Nova venda");
-  for (const row of catalog) { await view.fill("Produto e variante", row.id); await view.click("Adicionar item"); }
+  for (const row of catalog) { await view.choose(row.id); await view.click("Adicionar item"); }
   await view.click("Continuar"); await paymentStep(view); await view.click("Continuar");
 }
 for (const count of [1, 3]) it(`uma confirmação registra venda com ${count} item(ns), guarda IDs e conclui estoque em sequência`, async () => {
