@@ -69,7 +69,7 @@ export default function CommercialDashboard({ revision = 0, inventory, stockLoad
     <p className={styles.periodTitle}>{periodLabel(period)}</p>
     {externalError && <p role="alert">{externalError}</p>}
     {checked && !session?.vendasExternasHabilitadas && <p className={styles.scope}>Vendas externas ainda não disponíveis.</p>}
-    {onlineError && <p role="alert">{onlineError}</p>}
+    {onlineError && (page > 0 ? <p role="alert">{onlineError}</p> : <p className={styles.scope}>{onlineError}</p>)}
     {checked && !session?.pedidosOnlineHabilitados && <p className={styles.scope}>Pedidos online ainda não disponíveis.</p>}
     {partial && <p role="alert">Dados incompletos. {more ? "Há mais pedidos online para carregar." : "Alguns pedidos ficaram fora dos valores."}</p>}
     {more && <button className={styles.refreshButton} disabled={busy} onClick={() => void next()}>{busy ? "Carregando..." : "Carregar mais pedidos"}</button>}

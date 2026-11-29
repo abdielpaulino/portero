@@ -10,6 +10,7 @@ import { clearSavedRequest, correctionKey, readSavedRequest, savePending, usePen
 import FinancialForm from "./FinancialForm";
 import MoneyField from "./MoneyField";
 import ProductPreview from "./ProductPreview";
+import ProductPicker from "./ProductPicker";
 import { countLabel, paymentLabel, userMessage } from "../components/presentation";
 import { localDateInput, PAYMENT_METHODS, splitPaymentMethod, validateSaleForm } from "./form";
 import { catalogMoney, formatMoneyInput } from "./money";
@@ -240,16 +241,11 @@ export default function SalesPage() {
         <fieldset disabled={busy || frozen}>
           <legend className={styles.stepTitle} tabIndex={-1} ref={stepTitle}>{["Escolha os produtos", "Confira quantidades e preços", "Canal e pagamento", "Resumo da venda"][step]}</legend>
           {step === 0 && <section className={styles.formSection}>
-            <label>Produto e variante <select value={variant} onChange={event => setVariant(event.target.value)}><option value="">Selecione</option>
-              {catalog.map(item => <option key={item.id} value={item.id}>{item.nome} · {item.variante} · {item.sku || "Sem SKU"}</option>)}</select></label>
-            {catalog.find(item => item.id === variant) && <ProductPreview key={variant} item={catalog.find(item => item.id === variant)!} />}
-            <button className={styles.secondaryButton} type="button" disabled={!variant || lines.some(line => line.item.id === variant) || lines.length >= 20} onClick={() => {
-              const item = catalog.find(item => item.id === variant);
-              if (item && !lines.some(line => line.item.id === item.id)) setLines(current => [...current, { item, quantidade: "1", preco: catalogMoney(item.preco), desconto: "0,00" }]);
-            }}>Adicionar item</button>
             {!lines.length && <p className={styles.empty}>Selecione um produto para começar.</p>}
             {fieldError("itens")}
             {lines.map(line => <article key={line.item.id} className={styles.saleLine}><ProductPreview item={line.item} /><button className={styles.secondaryButton} type="button" onClick={() => setLines(current => current.filter(row => row.item.id !== line.item.id))}>Remover item</button></article>)}
+            <ProductPicker catalog={catalog} added={lines.map(line => line.item.id)} selected={variant} full={lines.length >= 20} onSelect={setVariant}
+              onAdd={item => { if (!lines.some(line => line.item.id === item.id)) setLines(current => [...current, { item, quantidade: "1", preco: catalogMoney(item.preco), desconto: "0,00" }]); setVariant(""); }} />
           </section>}
           {step === 1 && <section className={styles.formSection}>
             {fieldError("itens")}

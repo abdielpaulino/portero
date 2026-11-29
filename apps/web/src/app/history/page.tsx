@@ -51,12 +51,16 @@ export default function HistoryPage() {
 
   return <div className={styles.container}>
     <div className={styles.header}>
-      <h1 className={styles.title}>Histórico de baixas</h1>
-      <p className={styles.subtitle}>Movimentações de estoque</p>
+      <div className={styles.headerRow}>
+        <div>
+          <h1 className={styles.title}>Histórico de baixas</h1>
+          <p className={styles.subtitle}>Movimentações de estoque</p>
+        </div>
+        <button type="button" className={styles.refreshButton} disabled={loading} onClick={() => void carregar(1)}>Atualizar histórico</button>
+      </div>
       <div className={styles.actions}><Link href="/inventory">Voltar ao inventário</Link></div>
     </div>
     <div className={styles.list} aria-busy={loading}>
-      <button type="button" className={styles.filterPill} disabled={loading} onClick={() => void carregar(1)}>Atualizar histórico</button>
       {loading && <p role="status">Carregando histórico...</p>}
       {erro && <div role="alert"><p>{userMessage(erro)}</p><Link href="/login">Entrar novamente</Link>{" "}
         <button type="button" className={styles.filterPill} disabled={loading} onClick={() => void carregar(failedPage)}>Tentar novamente</button></div>}

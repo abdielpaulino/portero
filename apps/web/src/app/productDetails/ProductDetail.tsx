@@ -20,7 +20,7 @@ export default function ProductDetailView({ produtoId, varianteId }: { produtoId
   const [busy, setBusy] = useState(0);
   const generation = useRef(0);
   const [settingsEnabled, setSettingsEnabled] = useState(false);
-  const { preferences, error: preferencesError } = usePreferences(settingsEnabled);
+  const { preferences } = usePreferences(settingsEnabled);
   const load = useCallback((signal?: AbortSignal) => {
     const current = ++generation.current;
     return Promise.all([carregarProduto(produtoId, signal), carregarSessao(undefined, { signal })]).then(([data, session]) => {
@@ -57,10 +57,9 @@ export default function ProductDetailView({ produtoId, varianteId }: { produtoId
     return () => window.clearInterval(timer);
   }, [preferences, loading, busy, refresh]);
   return <div className={styles.container} aria-busy={loading}>
-    {preferencesError && <p role="alert">{userMessage(preferencesError)}</p>}
     {item && preferences && item.quantidade !== null && item.quantidade <= preferences.limiteRuptura && <p role="status">Estoque baixo neste tamanho.</p>}
     <div className={styles.topbar}>
-      <Link className={styles.backBtn} href="/inventory">Voltar</Link>
+      <Link className={styles.backBtn} href="/inventory"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>Voltar</Link>
       <button type="button" className={styles.stockLink} disabled={loading || busy > 0} onClick={refresh}>Atualizar estoque</button>
     </div>
     {loading && <p role="status">Carregando produto...</p>}
@@ -68,7 +67,7 @@ export default function ProductDetailView({ produtoId, varianteId }: { produtoId
       <button type="button" disabled={loading || busy > 0} onClick={refresh}>Tentar novamente</button></div>}
     {product && <>
       <div className={styles.heroWrapper}><div className={styles.hero}>
-        {item?.imagemUrl ? <Image src={item.imagemUrl} alt={product.nome} width={640} height={640} unoptimized className={styles.heroImg} /> : <p>Sem imagem</p>}
+        {item?.imagemUrl ? <Image src={item.imagemUrl} alt={product.nome} width={640} height={640} unoptimized className={styles.heroImg} /> : <p className={styles.noImage}>Sem imagem</p>}
       </div></div>
       <div className={styles.infoWrapper}><h1 className={styles.itemName}>{product.nome}</h1>
         {item && <><p className={styles.sku}>SKU: {item.sku || "—"} · {quantidadeLabel(item)}</p><p className={styles.price}>{precoLabel(item)}</p></>}
@@ -79,11 +78,11 @@ export default function ProductDetailView({ produtoId, varianteId }: { produtoId
           disabled={loading || busy > 0} onClick={() => { setSelected(variant.varianteId); setNotice(""); }}>{variant.variante}</button>)}</div>
         {!item && <p role="alert">Selecione uma variante disponível. A variante anterior pode ter sido removida.</p>}
       </div>
-      {item && <div className={styles.section}>
+      {item && <div className={styles.section}><h2 className={styles.sectionTitle}>Baixa de estoque</h2>
         {item.quantidade !== null && item.quantidade < 0 && <p role="alert">Estoque negativo — solicite conferência.</p>}
         {!enabled && !loading && <p>Baixas desabilitadas nesta instalação.</p>}
         {notice && <p role="status">{notice}</p>}
-        <StockDecrease key={item.id} item={item} disabled={loading || !!error || !enabled} onBusyChange={onBusyChange} onSuccess={onSuccess} />
+        <StockDecrease key={item.id} item={item} className={styles.decrease} disabled={loading || !!error || !enabled} onBusyChange={onBusyChange} onSuccess={onSuccess} />
       </div>}
     </>}
     <TabBar />

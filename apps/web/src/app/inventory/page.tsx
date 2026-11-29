@@ -22,7 +22,7 @@ export default function InventoryPage() {
   const [baixasHabilitadas, setBaixasHabilitadas] = useState(false);
   const [vendasHabilitadas, setVendasHabilitadas] = useState<boolean | null>(null);
   const [settingsEnabled, setSettingsEnabled] = useState(false);
-  const { preferences, error: preferencesError } = usePreferences(settingsEnabled);
+  const { preferences } = usePreferences(settingsEnabled);
   const refreshGeneration = useRef(0);
 
   const acompanharBaixa = useCallback((busy: boolean) => {
@@ -94,15 +94,18 @@ export default function InventoryPage() {
   return (
     <div className={styles.container}>
       <div className={styles.header}>
-        <h1 className={styles.title}>Inventário</h1>
-        <p className={styles.subtitle}>Produtos e variantes da loja</p>
-        {preferencesError && <p role="alert">{userMessage(preferencesError)}</p>}
+        <div className={styles.headerRow}>
+          <div>
+            <h1 className={styles.title}>Inventário</h1>
+            <p className={styles.subtitle}>Produtos e variantes da loja</p>
+          </div>
+          <button type="button" className={styles.refreshButton} disabled={loading || baixasEmAndamento > 0}
+            onClick={atualizarConsulta}>Atualizar estoque</button>
+        </div>
         <div className={styles.actions}><Link href="/history">Histórico de baixas</Link></div>
-        <p>Baixa simples: somente estoque. Para valores e pagamento, use Vendas.</p>
-        {preferences && <p>Estoque baixo: saldo até {preferences.limiteRuptura}.</p>}
-        {vendasHabilitadas === false && <p>Vendas externas indisponíveis no momento.</p>}
-        <button type="button" className={styles.filterPill} disabled={loading || baixasEmAndamento > 0}
-          onClick={atualizarConsulta}>Atualizar estoque</button>
+        <p className={styles.hint}>Baixa simples: somente estoque. Para valores e pagamento, use Vendas.</p>
+        {preferences && <p className={styles.hint}>Estoque baixo: saldo até {preferences.limiteRuptura}.</p>}
+        {vendasHabilitadas === false && <p className={styles.hint}>Vendas externas indisponíveis no momento.</p>}
       </div>
 
       <div className={styles.searchWrapper}>
