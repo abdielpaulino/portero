@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import TabBar from "../components/TabBar";
 import styles from "./settings.module.css";
-import { carregarSessao, encerrarSessao, type Session } from "../auth/session";
-import { loadPreferences, settingsRequest, type Preferences } from "./data";
+import { SessionContext } from "../auth/SessionContext";
+import { encerrarSessao } from "../auth/session";
+import { loadPreferences, settingsFailure, settingsRequest, type Preferences } from "./data";
 import { userMessage } from "../components/presentation";
 
 export default function SettingsPage() {
@@ -13,29 +14,28 @@ export default function SettingsPage() {
   const [notifications, setNotifications] = useState(false);
   const [autoSync, setAutoSync] = useState(true);
   const [rupturaQty, setRupturaQty] = useState("0");
-  const [session, setSession] = useState<Session | null>(null);
+  const session = useContext(SessionContext);
+  const enabled = session?.configuracoesHabilitadas === true;
   const [error, setError] = useState("");
   const [leaving, setLeaving] = useState(false);
   const submitting = useRef(false);
   const [preferences, setPreferences] = useState<Preferences | null>(null), [recipient, setRecipient] = useState("");
   const [interval, setInterval] = useState("60"), [saving, setSaving] = useState(false), [notice, setNotice] = useState("");
+  const [failure, setFailure] = useState<ReturnType<typeof settingsFailure> | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
-    void carregarSessao(undefined, { signal: controller.signal }).then(async (value) => {
+    void loadPreferences(controller.signal).then(data => {
       if (controller.signal.aborted) return;
-      if (!value) { router.replace("/login"); router.refresh(); return; }
-      setSession(value);
-      if (value.configuracoesHabilitadas) {
-        const data = await loadPreferences(controller.signal);
-        if (!controller.signal.aborted) { setPreferences(data); setNotifications(data.notificacoesAtivas); setAutoSync(data.atualizacaoAutomatica);
-          setRupturaQty(String(data.limiteRuptura)); setRecipient(data.emailNotificacoes ?? ""); setInterval(String(data.intervaloSegundos)); }
-      }
-    }).catch(() => {
-      if (!controller.signal.aborted) setError("Não foi possível carregar a conta.");
+      setPreferences(data); setNotifications(data.notificacoesAtivas); setAutoSync(data.atualizacaoAutomatica);
+      setRupturaQty(String(data.limiteRuptura)); setRecipient(data.emailNotificacoes ?? ""); setInterval(String(data.intervaloSegundos));
+    }).catch(error => {
+      if (!controller.signal.aborted) setFailure(settingsFailure(error));
     });
     return () => controller.abort();
-  }, [router]);
+  }, [enabled, attempt]);
 
   async function save() {
     if (!preferences || saving) return; setSaving(true); setError(""); setNotice("");
@@ -88,7 +88,14 @@ export default function SettingsPage() {
       </div>
 
       <div className={`${styles.card} ${styles.list}`}>
-        {!preferences && <p className={styles.itemSubtitle} role={session ? undefined : "status"}>{!session ? "Carregando preferências..." : "Preferências indisponíveis. Solicite a habilitação à administração."}</p>}
+        {(!enabled || failure === "disabled") && <p>Configurações desativadas para esta loja.</p>}
+        {enabled && failure === "configuration" && <p role="alert">Configurações indisponíveis. Solicite uma revisão à administração.</p>}
+        {enabled && failure === "temporary" && <>
+          <p role="alert">Configurações indisponíveis no momento.</p>
+          <button type="button" onClick={() => { setFailure(null); setAttempt(current => current + 1); }}>Tentar novamente</button>
+        </>}
+        {enabled && !failure && !preferences && <p role="status">Carregando preferências...</p>}
+        {enabled && preferences && <>
         <div className={styles.item}>
           <span className={styles.itemIcon}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -164,7 +171,7 @@ export default function SettingsPage() {
         <div className={styles.item}><label>Destinatário<input type="email" value={recipient} onChange={event => setRecipient(event.target.value)} disabled={!preferences || saving} /></label></div>
         <div className={styles.item}><label>Intervalo da tela, em segundos<input type="number" min={60} max={3600} value={interval} onChange={event => setInterval(event.target.value)} disabled={!preferences || saving} /></label></div>
         <p className={styles.itemSubtitle}>O estoque é atualizado com a página aberta. Com a tela fechada, os alertas dependem do monitoramento diário.</p>
-        {preferences && <><button type="button" disabled={saving} onClick={() => void save()}>Salvar preferências</button>
+        <button type="button" disabled={saving} onClick={() => void save()}>Salvar preferências</button>
           <p>{preferences.envioConfigurado ? "Envio configurado. Confirme o recebimento no e-mail informado." : "Envio de notificações ainda não configurado ou habilitado."}</p>
           <button type="button" disabled={saving || !preferences.envioConfigurado || !preferences.notificacoesAtivas} onClick={() => void monitor()}>Verificar estoque agora</button>
           <p>Última verificação: {preferences.monitorEm ? new Date(preferences.monitorEm).toLocaleString("pt-BR") : "não executada"} · {preferences.monitorResultado === "completo" ? "concluída" : preferences.monitorResultado === "parcial" ? "parcial: há produtos a conferir" : "sem resultado confirmado"}</p>

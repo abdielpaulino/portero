@@ -24,7 +24,8 @@ it("não soma moedas, pedidos repetidos, cancelados ou valores incompletos como 
   assert.equal(result.totais.find(row => row.moeda === "USD")!.valorPedidos, "0.20");
 });
 it("read_orders ausente, paginação remota indevida e outra loja não provocam escrita", async () => {
-  await assert.rejects(createOrdersClient("PORTERO", async () => new Response(null, { status: 403 })).list(store, period, 1), /read_orders/);
+  await assert.rejects(createOrdersClient("PORTERO", async () => new Response(null, { status: 403 })).list(store, period, 1),
+    { status: 503, code: "ONLINE_ORDERS_AUTHORIZATION", upstreamStatus: 403, message: /read_orders/ });
   await assert.rejects(createOrdersClient("PORTERO", async () => Response.json([order], { headers: { link: '<https://outro.test/123/orders?page=2>; rel="next"' } })).list(store, period, 1));
   await assert.rejects(createOrdersClient("PORTERO", async () => Response.json([{ ...order, store_id: 999 }])).list(store, period, 1));
 });

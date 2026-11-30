@@ -29,20 +29,19 @@ const inventory: DashboardData = { produtos: 2, produtosBaixos: 1, variantes: 3,
 function summary(period: string): DashboardSummary { return { periodo: period, fuso: "America/Sao_Paulo", inicio: `${period}-01T03:00:00Z`, fim: "2026-12-01T03:00:00Z", totais: [{ moeda: "BRL", canal: "WhatsApp", vendas: 3, valorVendido: "1500.00", recebimentos: "700.00", estornos: "50.00", recebidoLiquido: "650.00", pagamentosPendentes: 2 }, { moeda: "USD", canal: "Presencial", vendas: 1, valorVendido: "30.00", recebimentos: "0.00", estornos: "0.00", recebidoLiquido: "0.00", pagamentosPendentes: 1 }], estoque: { pendentes: 2, incertas: 1 }, diario: [{ dia: `${period}-01`, moeda: "BRL", valor: "1500.00" }, { dia: `${period}-01`, moeda: "USD", valor: "30.00" }],
   gestao: { porMoeda: [{ moeda: "BRL", valorAReceber: "900.00", unidades: "8" }, { moeda: "USD", valorAReceber: "30.00", unidades: "1" }], produtosMaisVendidos: [{ moeda: "BRL", produtoId: "100", nome: "Luva", unidades: "6" }, { moeda: "BRL", produtoId: "200", nome: "Luva", unidades: "2" }], vendasComPendencia: 2 } }; }
 function order(period: string, id = "1", value = "200.00"): OnlineOrder { return { id, storeId: "123", numero: id, origem: "nuvemshop", canal: "loja_online", criadoEm: `${period}-01T12:00:00Z`, status: "open", pagamento: "pending", moeda: "BRL", valorProdutos: value, totalPedido: "9999.00" }; }
-async function mount() {
+async function mount(value = session) {
   const container = document.createElement("div"); document.body.append(container); const root = createRoot(container);
-  await act(() => root.render(<Dashboard inventory={inventory} limit={2} />));
+  await act(() => root.render(<Dashboard session={value} inventory={inventory} limit={2} />));
   return { container, async click(text: string) { await act(() => [...container.querySelectorAll("button")].find(button => button.textContent === text)!.click()); },
     async fill(label: string, value: string) { const field = [...container.querySelectorAll("label")].find(row => row.textContent!.startsWith(label))!.querySelector("input,select")!;
       await act(() => { Object.getOwnPropertyDescriptor(field.tagName === "SELECT" ? browser.HTMLSelectElement.prototype : browser.HTMLInputElement.prototype, "value")!.set!.call(field, value); field.dispatchEvent(new browser.Event(field.tagName === "SELECT" ? "change" : "input", { bubbles: true }) as unknown as Event); }); },
     card(title: string) { return [...container.querySelectorAll("article")].find(row => row.querySelector("h2")?.textContent === title)!; },
     async close() { await act(() => root.unmount()); container.remove(); } };
 }
-function mock(options: { more?: boolean; externalError?: boolean; onlineError?: boolean; legacy?: boolean; empty?: boolean; disabled?: boolean } = {}) {
+function mock(options: { more?: boolean; externalError?: boolean; onlineError?: boolean; legacy?: boolean; empty?: boolean } = {}) {
   const calls: string[] = [];
   globalThis.fetch = async (url, init) => {
     assert.equal(init?.method ?? "GET", "GET"); calls.push(String(url));
-    if (url === "/api/auth/session") return Response.json(options.disabled ? { ...session, vendasExternasHabilitadas: false, pedidosOnlineHabilitados: false } : session);
     const parsed = new URL(`http://localhost${url}`), period = parsed.searchParams.get("periodo")!;
     if (String(url).includes("external/summary")) {
       if (options.externalError) return Response.json({ message: "Indisponível." }, { status: 503 });
@@ -101,7 +100,7 @@ it("backend anterior e fontes indisponíveis não inventam zeros; fontes conheci
     try {
       if (options.legacy || options.externalError) { assert.match(view.card("A receber nas vendas externas").textContent!, /Indisponível/); assert.match(view.card("Unidades vendidas").textContent!, /Indisponível/); }
       if (options.externalError) { assert.match(view.card("Recebido nas vendas externas").textContent!, /Indisponível/); assert.match(view.card("Valor vendido").textContent!, /R\$ 200,00Somente pedidos online/); }
-      if (options.onlineError) { assert.match(view.card("Valor vendido").textContent!, /R\$ 1\.500,00Somente vendas externas/); assert.match(view.container.textContent!, /Pedidos online ainda não disponíveis/); }
+      if (options.onlineError) { assert.match(view.card("Valor vendido").textContent!, /R\$ 1\.500,00Somente vendas externas/); assert.match(view.container.textContent!, /Pedidos online indisponíveis no momento/); assert.match(view.card("Vendas e pedidos").textContent!, /Pedidos online: indisponível/); }
     } finally { await view.close(); }
   }
 });
@@ -109,7 +108,7 @@ it("estado vazio comprovado mostra zeros e mensagens próprias; flags desativada
   mock({ empty: true }); let view = await mount();
   try {
     assert.match(view.card("Valor vendido").textContent!, /R\$ 0,00/); assert.match(view.card("Unidades vendidas").textContent!, /0Somente vendas externas/); assert.match(view.container.textContent!, /Nenhum produto vendido no período/);
-    await view.close(); const calls = mock({ disabled: true }); view = await mount(); assert.deepEqual(calls, ["/api/auth/session"]);
+    await view.close(); const calls = mock(); view = await mount({ ...session, vendasExternasHabilitadas: false, pedidosOnlineHabilitados: false }); assert.deepEqual(calls, []);
     assert.match(view.card("Valor vendido").textContent!, /Indisponível/); assert.match(view.card("Produtos com estoque baixo").textContent!, /1Estoque atual/);
   } finally { await view.close(); }
 });

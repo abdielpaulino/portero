@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { createSessionService, type AuthContext } from "../auth/session.js";
 import { NuvemshopError } from "../nuvemshop/oauth.js";
-import type { createOrdersClient } from "../nuvemshop/orders.js";
+import { OrdersError, type createOrdersClient } from "../nuvemshop/orders.js";
 import type { SalesRepository } from "./repository.js";
 import { currentMonth } from "./routes.js";
 
@@ -10,8 +10,11 @@ export function createOrdersRouter(secret: string, options?: OrdersOptions) {
   const router = Router();
   router.use((_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); });
   router.get("/", createSessionService(secret).authenticate, async (req, res) => {
+    if (!options) {
+      res.status(503).json({ code: "ONLINE_ORDERS_DISABLED", message: "Consulta de pedidos online desativada." });
+      return;
+    }
     try {
-      if (!options) throw new NuvemshopError(503, "Consulta online ainda não ativada.");
       const page = req.query.page ?? "1", month = req.query.periodo ?? currentMonth();
       if (Object.keys(req.query).some(key => !["page", "periodo"].includes(key)) || typeof page !== "string" || !/^[1-9]\d{0,5}$/.test(page) || typeof month !== "string") throw new NuvemshopError(400, "Página ou período inválido.");
       const auth = res.locals.auth as AuthContext;
@@ -19,7 +22,15 @@ export function createOrdersRouter(secret: string, options?: OrdersOptions) {
       const period = await options.repository.period(month);
       res.json(await options.client.list(store, period, Number(page)));
     } catch (error) {
-      res.status(error instanceof NuvemshopError ? error.status : 503).json({ message: error instanceof NuvemshopError ? error.message : "Consulta de pedidos indisponível." });
+      if (error instanceof OrdersError) {
+        console.warn("GET /sales/online-orders", { code: error.code, upstreamStatus: error.upstreamStatus });
+        res.status(error.status).json({ code: error.code, message: error.message });
+      } else if (error instanceof NuvemshopError) {
+        res.status(error.status).json({ message: error.message });
+      } else {
+        console.warn("GET /sales/online-orders", { code: "ONLINE_ORDERS_UNAVAILABLE" });
+        res.status(503).json({ code: "ONLINE_ORDERS_UNAVAILABLE", message: "Consulta de pedidos indisponível no momento." });
+      }
     }
   });
   return router;

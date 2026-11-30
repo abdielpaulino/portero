@@ -118,14 +118,24 @@ it("processo substituído perde a autorização persistente antes de gravar aler
   await assert.rejects(repo.monitor(products, async () => assert.fail("Processo antigo não envia e-mail")), { status: 409 });
   assert.equal(f.state.alerts.length, 0);
 });
-it("rotas exigem sessão/origem, convite não aceita loja/e-mail do cliente e desativação preserva o banco original", async () => {
+it("rotas exigem sessão/origem, convite não aceita loja/e-mail do cliente e desativação preserva o banco original", async t => {
   const f = operationsFixture(), invitations = createInvitationRepository(f.pool, "123"), invite = await invitations.issue("felipe@example.test");
+  const settings = createSettingsRepository(f.pool, f.pool, "123");
   const app = createApp({ jwtSecret: secret, requireOrigin: true, webOrigin: "https://web.example.test", repository: { async buscarUsuariosPorEmail() { return []; }, async listarLojas() { return []; } },
-    invitations, conferences: createConferenceRepository(f.pool, "123"), settings: { repository: createSettingsRepository(f.pool, f.pool, "123"), products: {} as ReturnType<typeof createProductsClient> } });
+    invitations, conferences: createConferenceRepository(f.pool, "123"), settings: { repository: settings, products: {} as ReturnType<typeof createProductsClient> } });
   const server = app.listen(0, "127.0.0.1"); await once(server, "listening"); const address = server.address(); assert.ok(address && typeof address !== "string"); const base = `http://127.0.0.1:${address.port}`;
   const cookie = `portero_session=${await createSessionService(secret).issue(auth)}`;
   try {
     assert.equal((await fetch(base + "/settings")).status, 401);
+    for (const [sqlState, code] of [["42P01", "SETTINGS_SCHEMA_MISSING"], ["42501", "SETTINGS_STORAGE_FORBIDDEN"], ["57014", "SETTINGS_UNAVAILABLE"]]) {
+      const read = t.mock.method(settings, "get", async () => { throw Object.assign(new Error("Detalhe reservado"), { code: sqlState }); });
+      const warn = t.mock.method(console, "warn", () => {});
+      const result = await fetch(base + "/settings", { headers: { Cookie: cookie } });
+      assert.equal(result.status, 503);
+      assert.deepEqual(await result.json(), { code, message: "Configurações indisponíveis no momento." });
+      assert.deepEqual(warn.mock.calls[0].arguments, ["GET /settings", { code, sqlState }]);
+      read.mock.restore(); warn.mock.restore();
+    }
     assert.equal((await fetch(base + "/inventory/stock-decreases/7/reviews")).status, 401);
     const send = (path: string, body: unknown, origin = "https://web.example.test") => fetch(base + path, { method: "POST", headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     assert.equal((await send("/auth/invitations/inspect", { codigo: invite.secret }, "https://outra.example.test")).status, 403);

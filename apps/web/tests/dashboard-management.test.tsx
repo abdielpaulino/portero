@@ -22,6 +22,8 @@ it("dados ausentes e backend anterior não são zero; períodos comprovadamente 
   const old = dashboardFigures(legacy, [], true, "BRL", "2026-11"); assert.equal(old.outstanding, null); assert.equal(old.units, null); assert.equal(old.ranking, null); assert.equal(old.received, "650.00");
   const empty = dashboardFigures({ ...summary, totais: [], gestao: { porMoeda: [], produtosMaisVendidos: [], vendasComPendencia: 0 } }, [], true, "BRL", "2026-11");
   assert.equal(empty.sold, "0.00"); assert.equal(empty.outstanding, "0.00"); assert.equal(empty.units, "0"); assert.equal(empty.count, 0);
+  const pendingPage = dashboardFigures(summary, [{ ...order, moeda: "USD" }], true, "BRL", "2026-11", true);
+  assert.equal(pendingPage.onlineOrders, null); assert.equal(pendingPage.onlineValue, null);
 });
 it("datas brasileiras respeitam limites mensais de São Paulo e dados incompletos continuam identificados", () => {
   const result = dashboardFigures(null, [{ ...order, criadoEm: "2026-11-01T02:59:59Z" }, { ...order, id: "2", criadoEm: "2026-12-01T02:59:59Z" }, { ...order, id: "3", criadoEm: "2026-12-01T03:00:00Z" }], true, "BRL", "2026-11");
@@ -35,6 +37,9 @@ it("gráfico não transforma um dia com somente valores ausentes em zero nem con
   assert.equal(result.series[0].dias[0].online, null); assert.equal(result.series[0].dias[0].incompletos, 1);
   const partial = dailyCommercialSeries("2026-11", [], [order, { ...order, id: "2", valorProdutos: null }]);
   assert.equal(partial.series[0].dias[0].online, BigInt(20000)); assert.equal(partial.incompletos, 1);
+  const pendingPage = dailyCommercialSeries("2026-11", [], [order], true);
+  assert.equal(pendingPage.series[0].dias[0].online, BigInt(20000));
+  assert.equal(pendingPage.series[0].dias[1].online, null);
 });
 it("recebido líquido negativo e valores acima do inteiro seguro continuam exatos", () => {
   assert.equal(sumMoney(["9999999999999999.99", "0.02"]), "10000000000000000.01");
