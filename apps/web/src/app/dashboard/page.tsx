@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import Link from "next/link";
 import TabBar from "../components/TabBar";
 import styles from "./dashboard.module.css";
-import { carregarDashboard, type DashboardData } from "./data";
+import { carregarDashboard, estoqueBaixo, type DashboardData } from "./data";
 import { statusLabel } from "../history/data";
 import CommercialDashboard from "./CommercialDashboard";
-import { carregarSessao } from "../auth/session";
+import { SessionContext } from "../auth/SessionContext";
 import { usePreferences } from "../settings/usePreferences";
 import { userMessage } from "../components/presentation";
 
@@ -16,22 +16,21 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
-  const [settingsEnabled, setSettingsEnabled] = useState(false);
-  const { preferences, error: preferencesError } = usePreferences(settingsEnabled);
+  const [commercialRevision, setCommercialRevision] = useState(0);
+  const session = useContext(SessionContext);
+  const settingsEnabled = session?.configuracoesHabilitadas === true;
+  const { preferences, disabled, error: preferencesError } = usePreferences(settingsEnabled);
+  const limit = disabled ? 0 : preferences?.limiteRuptura ?? null;
+  const inventory = data && limit !== null ? { ...data, ...estoqueBaixo(data.catalogo, limit) } : data;
   useEffect(() => {
     const controller = new AbortController();
-    void carregarSessao(undefined, { signal: controller.signal }).then(session => { if (!controller.signal.aborted) setSettingsEnabled(session?.configuracoesHabilitadas === true); }).catch(() => {});
-    return () => controller.abort();
-  }, []);
-  useEffect(() => {
-    const controller = new AbortController();
-    void carregarDashboard(controller.signal, fetch, preferences?.limiteRuptura ?? 0).then(result => {
-      if (!controller.signal.aborted) setData(result);
+    void carregarDashboard(controller.signal).then(result => {
+      if (!controller.signal.aborted) { setData(result); setError(""); }
     }).catch((failure: unknown) => {
-      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Não foi possível carregar os indicadores.");
+      if (!controller.signal.aborted) { setData(null); setError(failure instanceof Error ? failure.message : "Não foi possível carregar os indicadores."); }
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [revision, preferences?.limiteRuptura]);
+  }, [revision]);
 
   useEffect(() => {
     function refresh() {
@@ -43,21 +42,24 @@ export default function DashboardPage() {
     return () => { window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
   }, [loading]);
 
-  function atualizar() { setData(null); setError(""); setLoading(true); setRevision(current => current + 1); }
+  function atualizar() {
+    setData(null); setError(""); setLoading(true);
+    setRevision(current => current + 1); setCommercialRevision(current => current + 1);
+  }
   useEffect(() => {
     if (!preferences?.atualizacaoAutomatica) return;
     const timer = window.setInterval(() => { if (!loading && document.visibilityState === "visible") { setLoading(true); setRevision(current => current + 1); } }, preferences.intervaloSegundos * 1000);
     return () => window.clearInterval(timer);
   }, [preferences, loading]);
   return <div className={styles.container} aria-busy={loading}>
-    {preferencesError && <p role="alert">O alerta de estoque pode estar desatualizado. <Link href="/settings">Conferir configurações</Link></p>}
+    {(preferencesError || !settingsEnabled) && <p role={disabled ? undefined : "alert"}>{preferencesError || "Configurações desativadas para esta loja."} <Link href="/settings">Ver configurações</Link></p>}
     <div className={styles.header}>
       <div><h1 className={styles.title}>Minha loja</h1></div>
       <button className={styles.refreshButton} type="button" disabled={loading} onClick={atualizar}>Atualizar</button>
     </div>
     {loading && <p className={styles.notice} role="status">Carregando indicadores...</p>}
     {error && /sessão|acesso/i.test(error) && <p role="alert">{userMessage(error)} <Link href="/login">Entrar novamente</Link></p>}
-    <CommercialDashboard revision={revision} inventory={data} stockLoading={loading} stockError={error} limit={preferences?.limiteRuptura ?? 0} />
+    <CommercialDashboard session={session} revision={commercialRevision} inventory={inventory} stockLoading={loading} stockError={error} limit={limit} />
     {data && <>
       <div className={styles.card}>
         <div className={styles.cardHeaderRow}><h2 className={styles.cardLabel}>Baixas de estoque</h2><Link href="/history">Ver histórico</Link></div>

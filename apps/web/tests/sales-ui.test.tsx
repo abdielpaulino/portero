@@ -299,10 +299,10 @@ it("movimento financeiro valida zero e corrige solicitação recusada sem criar 
 });
 it("dashboard distingue origens, moedas e recebido líquido, mantendo alertas fora dos detalhes", async () => {
   globalThis.fetch = async url => {
-    if (url === "/api/auth/session") return Response.json(session); const period = new URL(`http://localhost${url}`).searchParams.get("periodo");
+    const period = new URL(`http://localhost${url}`).searchParams.get("periodo");
     if (String(url).includes("external/summary")) return Response.json({ periodo: period, fuso: "America/Sao_Paulo", totais: [{ canal: "WhatsApp", moeda: "BRL", vendas: 1, valorVendido: "10.00", recebimentos: "5.00", estornos: "1.00", recebidoLiquido: "4.00", pagamentosPendentes: 1 }], estoque: { pendentes: 1, incertas: 1 }, diario: [{ dia: `${period}-01`, moeda: "BRL", valor: "10.00" }] });
     return Response.json({ periodo: period, page: 1, hasMore: true, items: [{ id: "1", storeId: "123", numero: "7", origem: "nuvemshop", canal: "loja_online", criadoEm: `${period}-01T12:00:00Z`, status: "open", pagamento: "pending", moeda: "USD", valorProdutos: "20.00", totalPedido: "25.00" }] });
-  }; const view = await mount(<Dashboard />);
+  }; const view = await mount(<Dashboard session={session} />);
   try {
     assert.match(view.container.textContent!, /Recebido nas vendas externasR\$ 4,00/); assert.match(view.container.textContent!, /A receber nas vendas externasIndisponível/);
     assert.doesNotMatch(view.container.textContent!, /item\(ns\)|pedido\(s\)|read_orders|partially_paid/);
@@ -313,13 +313,20 @@ it("dashboard distingue origens, moedas e recebido líquido, mantendo alertas fo
   } finally { await view.close(); }
 });
 it("dashboard traduz falta de permissão sem exibir scopes ou detalhes técnicos", async () => {
-  globalThis.fetch = async url => url === "/api/auth/session" ? Response.json({ ...session, vendasExternasHabilitadas: false }) : Response.json({ message: "Configure read_orders na API (HTTP 403)." }, { status: 403 });
-  const view = await mount(<Dashboard />); try { assert.match(view.container.textContent!, /Pedidos online ainda não disponíveis/); assert.doesNotMatch(view.container.textContent!, /read_orders|HTTP|\bAPI\b/); } finally { await view.close(); }
+  let attempts = 0;
+  globalThis.fetch = async () => { attempts++; return Response.json({ code: "ONLINE_ORDERS_AUTHORIZATION", message: "Configure read_orders na API (HTTP 403)." }, { status: 503 }); };
+  const view = await mount(<Dashboard session={{ ...session, vendasExternasHabilitadas: false }} />);
+  try {
+    assert.match(view.container.textContent!, /Acesso aos pedidos online indisponível/);
+    assert.doesNotMatch(view.container.textContent!, /read_orders|HTTP|\bAPI\b/);
+    await view.fill("Período", "2025-02");
+    assert.equal(attempts, 1);
+  } finally { await view.close(); }
 });
 it("flags desativadas não consultam tabelas comerciais nem impedem navegação", async () => {
   const calls: string[] = []; globalThis.fetch = async url => { calls.push(String(url)); return Response.json({ usuarioId: 1, loja: session.loja }); };
   const view = await mount(<Sales />); try { assert.deepEqual(calls, ["/api/auth/session"]); assert.match(view.container.textContent!, /ainda não ativadas/); assert.equal(view.container.querySelector("form"), null); await view.click("Conferir disponibilidade"); assert.equal(calls.length, 2); } finally { await view.close(); }
-  calls.length = 0; const dashboard = await mount(<Dashboard />); try { assert.deepEqual(calls, ["/api/auth/session"]); assert.equal(dashboard.container.textContent, ""); } finally { await dashboard.close(); }
+  calls.length = 0; const dashboard = await mount(<Dashboard session={{ ...session, vendasExternasHabilitadas: false, pedidosOnlineHabilitados: false }} />); try { assert.deepEqual(calls, []); assert.equal(dashboard.container.textContent, ""); } finally { await dashboard.close(); }
 });
 it("sessão carregando não é anunciada como recurso desativado", async () => {
   let finish!: (response: Response) => void; globalThis.fetch = async () => new Promise<Response>(resolve => { finish = resolve; }); const view = await mount(<Sales />);

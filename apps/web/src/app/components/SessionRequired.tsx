@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { carregarSessao } from "../auth/session";
+import { SessionProvider } from "../auth/SessionContext";
 import { apiOrigin } from "../../../api-origin.cjs";
 import styles from "../login/login.module.css";
 
@@ -22,5 +23,5 @@ export default async function SessionRequired({ children }: { children: ReactNod
     </div></main>;
   }
   if (!session) redirect("/login");
-  return children;
+  return <SessionProvider session={session}>{children}</SessionProvider>;
 }

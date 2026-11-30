@@ -11,18 +11,18 @@ export function formatUnits(value: string | null) { return value === null ? "Ind
 export function periodLabel(period: string) {
   return new Date(`${period}-01T12:00:00Z`).toLocaleDateString("pt-BR", { month: "long", year: "numeric", timeZone: "America/Sao_Paulo" });
 }
-export function dashboardFigures(external: DashboardSummary | null, orders: OnlineOrder[], onlineLoaded: boolean, currency: string, period: string) {
+export function dashboardFigures(external: DashboardSummary | null, orders: OnlineOrder[], onlineLoaded: boolean, currency: string, period: string, onlineHasMore = false) {
   const externalRows = external?.totais.filter(row => row.moeda === currency);
   const dated = orders.filter(order => commercialDate(order.criadoEm)?.startsWith(period + "-"));
   const totals = onlineTotals(dated), online = totals.find(row => row.moeda === currency);
   const unknownCurrency = totals.some(row => row.moeda === "Não informada");
   const unknownDates = orders.some(order => order.status !== "cancelled" && !commercialDate(order.criadoEm));
   const externalValue = externalRows ? sumMoney(externalRows.map(row => row.valorVendido)) : null;
-  const onlineValue = !onlineLoaded || unknownDates && !online || unknownCurrency && !online || online && online.pedidos === online.incompletos ? null : online?.valor ?? "0.00";
+  const onlineValue = !onlineLoaded || (!online && (onlineHasMore || unknownDates || unknownCurrency)) || online && online.pedidos === online.incompletos ? null : online?.valor ?? "0.00";
   const known = [externalValue, onlineValue].filter((value): value is string => value !== null);
   const management = external?.gestao?.porMoeda.find(row => row.moeda === currency);
   const externalSales = externalRows ? externalRows.reduce((sum, row) => sum + row.vendas, 0) : null;
-  const onlineOrders = onlineLoaded && (online || !unknownDates && !unknownCurrency) ? online?.pedidos ?? 0 : null;
+  const onlineOrders = onlineLoaded && (online || !onlineHasMore && !unknownDates && !unknownCurrency) ? online?.pedidos ?? 0 : null;
   return {
     externalValue, onlineValue, sold: known.length ? sumMoney(known) : null,
     received: externalRows ? sumMoney(externalRows.map(row => row.recebidoLiquido)) : null,

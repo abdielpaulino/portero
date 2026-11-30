@@ -28,10 +28,12 @@ export async function commercialFetch(path: string, init: RequestInit = {}, fetc
   return { response, data };
 }
 export class CommercialError extends Error {
-  constructor(message: string, public status: number) { super(message); }
+  constructor(message: string, public status: number, public code?: string) { super(message); }
 }
 function failed(data: unknown, status: number) {
-  return new CommercialError(data && typeof data === "object" && "message" in data && typeof data.message === "string" ? data.message : "Solicitação não confirmada. Consulte o mesmo registro.", status);
+  const body = data && typeof data === "object" ? data as Record<string, unknown> : {};
+  return new CommercialError(typeof body.message === "string" ? body.message : "Solicitação não confirmada. Consulte o mesmo registro.", status,
+    typeof body.code === "string" ? body.code : undefined);
 }
 export function isSale(value: unknown): value is ExternalSale {
   if (!value || typeof value !== "object") return false;
@@ -79,7 +81,9 @@ export async function fetchSummary(period: string, signal?: AbortSignal) {
   return result;
 }
 export async function fetchOrders(period: string, page = 1, signal?: AbortSignal) {
-  const { response, data } = await commercialFetch(`online-orders?periodo=${period}&page=${page}`, { signal });
+  const timeout = AbortSignal.timeout(30_000);
+  const requestSignal = signal ? AbortSignal.any?.([signal, timeout]) ?? signal : timeout;
+  const { response, data } = await commercialFetch(`online-orders?periodo=${period}&page=${page}`, { signal: requestSignal });
   if (!response.ok) throw failed(data, response.status);
   const result = data as OrdersPage;
   if (!result || result.periodo !== period || result.page !== page || typeof result.hasMore !== "boolean" || !Array.isArray(result.items)

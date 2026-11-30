@@ -10,7 +10,7 @@ export function commercialDate(value: string) {
 }
 export function chartMoney(value: bigint) { return `${value / BigInt(100)}.${String(value % BigInt(100)).padStart(2, "0")}`; }
 function exactCents(value: string | null) { return value !== null && /^(0|[1-9]\d*)\.\d{2}$/.test(value) ? BigInt(value.replace(".", "")) : null; }
-export function dailyCommercialSeries(period: string, external: Summary["diario"], online: OnlineOrder[] | undefined) {
+export function dailyCommercialSeries(period: string, external: Summary["diario"], online: OnlineOrder[] | undefined, onlineHasMore = false) {
   const days: string[] = [];
   if (/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(period)) {
     const cursor = new Date(`${period}-01T12:00:00Z`);
@@ -19,7 +19,7 @@ export function dailyCommercialSeries(period: string, external: Summary["diario"
   const series = new Map<string, CommercialSeries>();
   function currency(code: string) {
     let group = series.get(code);
-    if (!group) { group = { moeda: code, dias: days.map(dia => ({ dia, externas: external === undefined ? null : BigInt(0), online: online === undefined ? null : BigInt(0), incompletos: 0 })) }; series.set(code, group); }
+    if (!group) { group = { moeda: code, dias: days.map(dia => ({ dia, externas: external === undefined ? null : BigInt(0), online: online === undefined || onlineHasMore ? null : BigInt(0), incompletos: 0 })) }; series.set(code, group); }
     return group;
   }
   for (const row of external ?? []) {
@@ -36,7 +36,7 @@ export function dailyCommercialSeries(period: string, external: Summary["diario"
     if (!day || !order.moeda || !/^[A-Z]{3}$/.test(order.moeda)) continue;
     const point = currency(order.moeda).dias.find(point => point.dia === day)!;
     if (!valid) point.incompletos++;
-    else { point.online = point.online! + amount!; validDays.add(`${order.moeda}:${day}`); }
+    else { point.online = (point.online ?? BigInt(0)) + amount!; validDays.add(`${order.moeda}:${day}`); }
   }
   for (const group of series.values()) for (const point of group.dias) {
     if (point.incompletos > 0 && !validDays.has(`${group.moeda}:${point.dia}`)) point.online = null;

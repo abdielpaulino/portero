@@ -5,6 +5,7 @@ import React, { act, StrictMode } from "react";
 import type { createRoot as Factory } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Window } from "happy-dom";
+import { SessionProvider } from "../src/app/auth/SessionContext";
 
 const browser = new Window({ url: "http://localhost:3000/activate" }), originalFetch = globalThis.fetch;
 const globals = { window: browser, document: browser.document, navigator: browser.navigator, self: browser, HTMLElement: browser.HTMLElement,
@@ -13,6 +14,7 @@ const descriptors = new Map(Object.keys(globals).map(name => [name, Object.getOw
 const requireTest = createRequire(__filename), previousCss = requireTest.extensions[".css"];
 let createRoot: typeof Factory, Activate: typeof import("../src/app/activate/page").default, Settings: typeof import("../src/app/settings/page").default;
 let Conference: typeof import("../src/app/history/Conference").default, Inventory: typeof import("../src/app/inventory/page").default;
+let Dashboard: typeof import("../src/app/dashboard/page").default;
 let Router: typeof import("next/dist/shared/lib/app-router-context.shared-runtime").AppRouterContext;
 before(async () => {
   for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
@@ -21,6 +23,7 @@ before(async () => {
   createRoot = (await import("react-dom/client")).createRoot;
   Activate = requireTest("../src/app/activate/page").default; Settings = requireTest("../src/app/settings/page").default;
   Conference = requireTest("../src/app/history/Conference").default; Inventory = requireTest("../src/app/inventory/page").default;
+  Dashboard = requireTest("../src/app/dashboard/page").default;
   Router = requireTest("next/dist/shared/lib/app-router-context.shared-runtime").AppRouterContext;
 });
 after(async () => {
@@ -69,16 +72,55 @@ const prefs = { limiteRuptura: 3, notificacoesAtivas: false, emailNotificacoes: 
 it("configurações carregam valores persistidos, salvam versão e não anunciam envio sem configuração", async () => {
   const saved: Record<string, unknown>[] = [];
   globalThis.fetch = async (url, init) => {
-    if (url === "/api/auth/session") return Response.json(session);
     assert.equal(url, "/api/settings");
     if (init?.method === "PUT") { saved.push(JSON.parse(String(init.body))); return Response.json({ ...prefs, ...saved.at(-1), versao: 2 }); }
     return Response.json(prefs);
   };
-  const view = await mount(<Settings />);
+  const view = await mount(<SessionProvider session={session}><Settings /></SessionProvider>);
   try {
     await act(settle); await view.fill("Destinatário", "outro@example.test"); await view.click("Salvar preferências");
     assert.equal(saved[0].emailNotificacoes, "outro@example.test"); assert.equal(saved[0].versao, 1); assert.match(view.container.textContent!, /Preferências salvas/);
     assert.match(view.container.textContent!, /Envio de notificações ainda não configurado/); assert.match(view.container.textContent!, /tela fechada/);
+  } finally { await view.close(); }
+});
+it("configurações desativadas não consultam a API e falha temporária permite repetir somente a leitura", async () => {
+  const calls: string[] = [];
+  globalThis.fetch = async url => {
+    calls.push(String(url));
+    return calls.length === 1 ? new Response("Falha no encaminhamento", { status: 503 }) : Response.json(prefs);
+  };
+  const disabled = await mount(<SessionProvider session={{ ...session, configuracoesHabilitadas: false }}><Settings /></SessionProvider>);
+  try {
+    assert.deepEqual(calls, []);
+    assert.match(disabled.container.textContent!, /Configurações desativadas/);
+    assert.equal(disabled.container.querySelector("input"), null);
+  } finally { await disabled.close(); }
+  const view = await mount(<SessionProvider session={session}><Settings /></SessionProvider>);
+  try {
+    assert.match(view.container.textContent!, /Configurações indisponíveis no momento/);
+    assert.equal(view.container.querySelector("input"), null);
+    await view.click("Tentar novamente");
+    assert.deepEqual(calls, ["/api/settings", "/api/settings"]);
+    assert.match(view.container.textContent!, /Salvar preferências/);
+  } finally { await view.close(); }
+});
+it("dashboard aplica o limite recebido ao catálogo já carregado e mantém pedidos desativados sem novas consultas", async () => {
+  const calls: string[] = [];
+  let finishPreferences!: (response: Response) => void;
+  globalThis.fetch = async url => {
+    calls.push(String(url));
+    if (url === "/api/settings") return new Promise<Response>(resolve => { finishPreferences = resolve; });
+    if (url === "/api/inventory?page=1") return Response.json({ page: 1, nextPage: null, items: [{ id: "100:101", produtoId: "100", varianteId: "101", nome: "Luva", variante: "Azul", sku: "LUVA", preco: 10, quantidade: 2, ruptura: false }] });
+    assert.equal(url, "/api/inventory/stock-decreases?page=1");
+    return Response.json({ page: 1, hasMore: false, items: [] });
+  };
+  const view = await mount(<SessionProvider session={session}><Dashboard /></SessionProvider>);
+  const stock = () => [...view.container.querySelectorAll("article")].find(row => row.querySelector("h2")?.textContent === "Produtos com estoque baixo")?.querySelector("strong")?.textContent;
+  try {
+    assert.equal(stock(), "Indisponível");
+    await act(async () => { finishPreferences(Response.json(prefs)); await settle(); });
+    assert.equal(stock(), "1");
+    assert.deepEqual(calls.sort(), ["/api/inventory/stock-decreases?page=1", "/api/inventory?page=1", "/api/settings"]);
   } finally { await view.close(); }
 });
 it("conferência com resposta perdida guarda chave e evidência; recuperação não executa estoque", async () => {

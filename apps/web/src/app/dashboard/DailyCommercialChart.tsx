@@ -4,8 +4,8 @@ import { formatMoney, type OnlineOrder, type Summary } from "../sales/data";
 import { chartMoney, chartPercentage, dailyCommercialSeries } from "./commercial-chart";
 import styles from "./commercialChart.module.css";
 
-export default function DailyCommercialChart({ period, external, orders, onlineLoaded, onlinePartial, externalEnabled, onlineEnabled, currency }: {
-  period: string; external: Summary | null; orders: OnlineOrder[]; onlineLoaded: boolean; onlinePartial: boolean; externalEnabled: boolean; onlineEnabled: boolean; page: number; currency?: string;
+export default function DailyCommercialChart({ period, external, orders, onlineLoaded, onlinePartial, onlineHasMore, externalEnabled, onlineEnabled, currency }: {
+  period: string; external: Summary | null; orders: OnlineOrder[]; onlineLoaded: boolean; onlinePartial: boolean; onlineHasMore?: boolean; externalEnabled: boolean; onlineEnabled: boolean; page: number; currency?: string;
 }) {
   const id = useId(), externalRows = externalEnabled ? external?.diario : undefined;
   const container = useRef<HTMLElement>(null), [width, setWidth] = useState(680);
@@ -17,7 +17,7 @@ export default function DailyCommercialChart({ period, external, orders, onlineL
     });
     observer.observe(container.current); return () => observer.disconnect();
   }, []);
-  const { series, incompletos } = dailyCommercialSeries(period, externalRows, onlineEnabled && onlineLoaded ? orders : undefined);
+  const { series, incompletos } = dailyCommercialSeries(period, externalRows, onlineEnabled && onlineLoaded ? orders : undefined, onlineHasMore);
   return <section className={styles.container} aria-label="Valor comercial diário" ref={container}>
     <h2>Vendas no período</h2>
     <p>Valor vendido por dia. Não representa valor recebido.</p>
