@@ -145,7 +145,7 @@ export function createSettingsRouter(secret: string, options?: SettingsOptions) 
   const router = Router(); router.use(createSessionService(secret).authenticate);
   router.use((_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); });
   router.all(["/", "/monitor"], async (req, res) => {
-    if (!options) { res.status(503).json({ message: "Preferências ainda não habilitadas. O fluxo existente continua disponível." }); return; }
+    if (!options) { res.status(503).json({ code: "SETTINGS_DISABLED", message: "Configurações desativadas para esta loja." }); return; }
     try {
       if (Object.keys(req.query).length) throw new NuvemshopError(400, "Parâmetros não permitidos.");
       const auth = res.locals.auth as AuthContext;
@@ -159,7 +159,19 @@ export function createSettingsRouter(secret: string, options?: SettingsOptions) 
         if (input.notificacoesAtivas && !options.sender) throw new NuvemshopError(503, "Configure e habilite o envio antes de ativar notificações.");
         res.json({ ...await options.repository.save(auth, input), envioConfigurado: !!options.sender });
       } else res.status(405).json({ message: "Método não permitido." });
-    } catch (error) { res.status(error instanceof NuvemshopError ? error.status : 503).json({ message: error instanceof NuvemshopError ? error.message : "Preferências ou monitoramento não confirmados. Atualize a consulta." }); }
+    } catch (error) {
+      if (error instanceof NuvemshopError) {
+        res.status(error.status).json({ message: error.message });
+      } else if (req.method === "GET" && req.path === "/") {
+        const sqlState = error && typeof error === "object" && "code" in error ? error.code : undefined;
+        const code = sqlState === "42P01" || sqlState === "42703" ? "SETTINGS_SCHEMA_MISSING"
+          : sqlState === "42501" ? "SETTINGS_STORAGE_FORBIDDEN" : "SETTINGS_UNAVAILABLE";
+        console.warn("GET /settings", { code, sqlState: typeof sqlState === "string" && /^[0-9A-Z]{5}$/.test(sqlState) ? sqlState : undefined });
+        res.status(503).json({ code, message: "Configurações indisponíveis no momento." });
+      } else {
+        res.status(503).json({ message: "Preferências ou monitoramento não confirmados. Atualize a consulta." });
+      }
+    }
   });
   return router;
 }

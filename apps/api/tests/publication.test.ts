@@ -57,8 +57,12 @@ it("composição publicada com as três flags false usa somente o banco original
     const session = await sessionResponse.json();
     assert.equal(session.baixasHabilitadas, false); assert.equal(session.vendasExternasHabilitadas, undefined); assert.equal(session.pedidosOnlineHabilitados, undefined);
     for (const path of ["/inventory", "/inventory/stock-decreases", "/inventory/stock-decreases/1"]) assert.equal((await fetch(base + path, { headers })).status, 200, path);
-    for (const path of ["/sales/external", "/sales/external/summary", "/sales/online-orders"]) assert.equal((await fetch(base + path, { headers })).status, 503, path);
-    for (const path of ["/settings", "/inventory/stock-decreases/1/reviews"]) assert.equal((await fetch(base + path, { headers })).status, 503, path);
+    for (const path of ["/sales/external", "/sales/external/summary", "/inventory/stock-decreases/1/reviews"]) assert.equal((await fetch(base + path, { headers })).status, 503, path);
+    for (const [path, code] of [["/settings", "SETTINGS_DISABLED"], ["/sales/online-orders", "ONLINE_ORDERS_DISABLED"]]) {
+      const disabled = await fetch(base + path, { headers });
+      assert.equal(disabled.status, 503, path);
+      assert.equal((await disabled.json()).code, code);
+    }
     assert.equal((await fetch(base + "/auth/invitations/inspect", { method: "POST", headers, body: "{}" })).status, 503);
     assert.deepEqual(await (await fetch(base + "/internal/stock-monitor")).json(), { habilitado: false });
     for (const path of ["/inventory/stock-decreases", "/inventory/stock-decreases/1/execute", "/sales/external"]) assert.equal((await fetch(base + path, { method: "POST", headers, body: "{}" })).status, 503, path);

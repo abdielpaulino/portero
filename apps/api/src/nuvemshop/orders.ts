@@ -5,6 +5,14 @@ import { cents, money } from "../sales/domain.js";
 
 export type OnlineOrder = { id: string; storeId: string; numero: string; origem: "nuvemshop"; canal: "loja_online";
   criadoEm: string; status: string; pagamento: string; moeda: string | null; valorProdutos: string | null; totalPedido: string | null };
+type OrdersErrorCode = "ONLINE_ORDERS_CONFIGURATION" | "ONLINE_ORDERS_AUTHORIZATION" | "ONLINE_ORDERS_RATE_LIMITED"
+  | "ONLINE_ORDERS_TIMEOUT" | "ONLINE_ORDERS_UPSTREAM" | "ONLINE_ORDERS_INVALID_RESPONSE";
+
+export class OrdersError extends NuvemshopError {
+  constructor(status: number, message: string, public code: OrdersErrorCode, public upstreamStatus?: number) {
+    super(status, message);
+  }
+}
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 function amount(value: unknown) { try { return money(cents(value)); } catch { return null; } }
 export function summarizeOrders(items: OnlineOrder[]) {
@@ -25,18 +33,22 @@ export function summarizeOrders(items: OnlineOrder[]) {
 }
 export function createOrdersClient(userAgent: string, fetcher: typeof fetch = fetch, timeoutMs = 10_000) {
   return { async list(store: StoreCredentials, period: Period, page: number) {
-    if (!/^[1-9]\d*$/.test(store.nuvemshopStoreId) || !/^[\x21-\x7e]{1,4096}$/.test(store.accessToken) || !userAgent.trim() || /[\r\n]/.test(userAgent)) throw new NuvemshopError(503, "Credenciais de consulta indisponíveis.");
+    if (!/^[1-9]\d*$/.test(store.nuvemshopStoreId) || !/^[\x21-\x7e]{1,4096}$/.test(store.accessToken) || !userAgent.trim() || /[\r\n]/.test(userAgent)) {
+      throw new OrdersError(503, "Credenciais de consulta indisponíveis.", "ONLINE_ORDERS_CONFIGURATION");
+    }
     const url = new URL(`https://api.nuvemshop.com.br/2025-03/${store.nuvemshopStoreId}/orders`);
     for (const [key, value] of Object.entries({ page: String(page), per_page: "50", channels: "store", status: "any",
       created_at_min: period.inicio, created_at_max: new Date(Date.parse(period.fim) - 1).toISOString(),
       fields: "id,store_id,number,created_at,status,payment_status,currency,subtotal,discount,total" })) url.searchParams.set(key, value);
     const signal = AbortSignal.timeout(timeoutMs);
+    let upstreamStatus: number | undefined;
     try {
       const response = await fetcher(url, { method: "GET", redirect: "error", signal,
         headers: { Accept: "application/json", Authorization: `Bearer ${store.accessToken}`, "User-Agent": userAgent } });
-      if (response.status === 401 || response.status === 403) throw new NuvemshopError(503, "Consulta de pedidos exige autorização com read_orders; solicite conferência administrativa.");
-      if (response.status === 429) throw new NuvemshopError(503, "Limite de consultas da Nuvemshop atingido.");
-      if (!response.ok) throw new NuvemshopError(502, "Não foi possível consultar os pedidos.");
+      upstreamStatus = response.status;
+      if (upstreamStatus === 401 || upstreamStatus === 403) throw new OrdersError(503, "A Nuvemshop recusou o acesso aos pedidos. Confira o token e a autorização read_orders.", "ONLINE_ORDERS_AUTHORIZATION", upstreamStatus);
+      if (upstreamStatus === 429) throw new OrdersError(503, "Limite de consultas da Nuvemshop atingido.", "ONLINE_ORDERS_RATE_LIMITED", upstreamStatus);
+      if (!response.ok) throw new OrdersError(502, "Não foi possível consultar os pedidos.", "ONLINE_ORDERS_UPSTREAM", upstreamStatus);
       const value: unknown = await response.json();
       if (!Array.isArray(value) || value.length > 50) throw new Error();
       const items: OnlineOrder[] = value.map<OnlineOrder>(value => {
@@ -66,9 +78,10 @@ export function createOrdersClient(userAgent: string, fetcher: typeof fetch = fe
       return { ...period, items, page, hasMore, totais: summarizeOrders(items), recebidoNoMes: null,
         avisoRecebimentos: "Recebido no mês indisponível: esta consulta não comprova movimentos financeiros datados e estornos." };
     } catch (error) {
-      if (signal.aborted) throw new NuvemshopError(504, "A consulta de pedidos excedeu o tempo limite.");
-      if (error instanceof NuvemshopError) throw error;
-      throw new NuvemshopError(502, "Resposta inválida dos pedidos; nenhum estoque foi alterado.");
+      if (signal.aborted) throw new OrdersError(504, "A consulta de pedidos excedeu o tempo limite.", "ONLINE_ORDERS_TIMEOUT", upstreamStatus);
+      if (error instanceof OrdersError) throw error;
+      if (upstreamStatus === undefined) throw new OrdersError(502, "Não foi possível conectar à Nuvemshop.", "ONLINE_ORDERS_UPSTREAM");
+      throw new OrdersError(502, "Resposta inválida da consulta de pedidos.", "ONLINE_ORDERS_INVALID_RESPONSE", upstreamStatus);
     }
   } };
 }
