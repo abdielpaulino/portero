@@ -27,7 +27,7 @@ Manter a loja, a conta e o token que já existem no Supabase da demo.
    responsável habilita `true` para uma baixa acompanhada na demo.
 
 As credenciais administrativas OAuth e o adaptador de e-mail não são necessários
-para esses fluxos. O token Nuvemshop é lido no banco, não no frontend ou no ambiente.
+para esses fluxos. A API lê do banco o token de catálogo e estoque.
 O estado original `pendente`, com token preenchido, continua aceito como loja
 conectada. `ativa` é o estado de uma nova instalação concluída.
 Se uma instalação chegou a usar o controle anterior em Redis, seu estado deve
@@ -52,6 +52,8 @@ Não disponibilizar credenciais reais em Preview nem em variáveis `NEXT_PUBLIC_
 | API | `STOCK_DECREASES_ENABLED=false` | Bloqueio até validação e liberação acompanhada |
 | API | `EXTERNAL_SALES_ENABLED=false` | Ativar somente após migração incremental e permissões conferidas no banco de teste |
 | API | `ONLINE_ORDERS_ENABLED=false` | Leitura de pedidos online; exige `read_orders` |
+| API | `NUVEMSHOP_ORDERS_STORE_ID` | ID opcional para pedidos, igual a `NUVEMSHOP_STORE_ID` |
+| API | `NUVEMSHOP_ORDERS_TOKEN` | Token sensível do aplicativo sob medida, exclusivo para pedidos |
 | Frontend | `API_URL` | Origem HTTPS da API, necessária no build e na execução |
 
 `PORTERO_INSTALLATION_ID` identifica o OAuth e também o adaptador opcional de
@@ -86,6 +88,28 @@ Cookies usam HttpOnly, Secure em produção e SameSite=Lax, sem Domain. O Next
 encaminha as rotas explícitas da API. O login envia POST JSON; sem hidratação o
 botão fica bloqueado, e o formulário nativo também declara POST. Não flexibilizar
 a origem da API nem trocar o export Express por parsing que altere o corpo assinado.
+
+### Credencial dedicada de pedidos online
+
+No projeto `porterogestao` da Vercel, em **Settings → Environment Variables →
+Production**, configure `NUVEMSHOP_ORDERS_STORE_ID` com o mesmo valor de
+`NUVEMSHOP_STORE_ID` e `NUVEMSHOP_ORDERS_TOKEN` como variável **Sensitive**.
+Use o token de um aplicativo sob medida ativo na mesma loja, com perfil de
+leitura de pedidos. Cadastre o token puro. A API envia `Authorization: Bearer`
+e o `NUVEMSHOP_USER_AGENT` ao consultar `GET /orders` na Admin API. A sessão
+precisa estar vinculada à mesma loja. [Apps sob medida](https://nuvemshop.dev/custom-apps/getting-started) ·
+[Cabeçalhos da Admin API](https://nuvemshop.dev/docs-api/getting-started)
+
+Configure as duas variáveis juntas. Com ambas vazias ou ausentes, a consulta
+continua usando o token da loja no banco. Um par incompleto ou divergente de
+`NUVEMSHOP_STORE_ID` torna somente a consulta de pedidos indisponível. Uma
+recusa da Nuvemshop para a credencial dedicada é reportada sem tentar o token
+do banco. Catálogo, estoque, OAuth e webhooks mantêm suas credenciais de origem.
+
+`ONLINE_ORDERS_ENABLED=true` habilita a consulta. As variáveis ficam apenas
+no backend e passam a valer em um novo deploy da API, quando autorizado.
+Depois, valide a leitura de pedidos e de catálogo com sessão autenticada.
+[Variáveis na Vercel](https://vercel.com/docs/environment-variables)
 
 ## Primeira instalação, somente por administração
 

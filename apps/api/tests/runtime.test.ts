@@ -26,6 +26,29 @@ it("ativação comercial e leitura de pedidos são independentes e recusam flags
   assert.equal(readRuntime({ ...local, ONLINE_ORDERS_ENABLED: "true" }).externalSalesEnabled, false);
   assert.throws(() => readRuntime({ ...local, EXTERNAL_SALES_ENABLED: "sim" }));
 });
+it("configura credencial de pedidos separadamente e exige o par com o ID da instalação", () => {
+  const token = "token-ficticio-de-pedidos";
+  assert.equal(readRuntime(production).ordersCredentials, undefined);
+  assert.equal(readRuntime({ ...production, NUVEMSHOP_ORDERS_STORE_ID: "", NUVEMSHOP_ORDERS_TOKEN: "" }).ordersCredentials, undefined);
+
+  const runtime = readRuntime({ ...production, NUVEMSHOP_ORDERS_STORE_ID: "456", NUVEMSHOP_ORDERS_TOKEN: token });
+  assert.deepEqual(runtime.ordersCredentials, { storeId: "456", accessToken: token });
+  assert.deepEqual(runtime.integration, readRuntime(production).integration);
+  assert.deepEqual(runtime.webhooks, readRuntime(production).webhooks);
+  assert.equal(runtime.onlineOrdersEnabled, false);
+
+  for (const vars of [
+    { NUVEMSHOP_ORDERS_STORE_ID: "456" },
+    { NUVEMSHOP_ORDERS_TOKEN: token },
+    { NUVEMSHOP_ORDERS_STORE_ID: "123", NUVEMSHOP_ORDERS_TOKEN: token },
+    { NUVEMSHOP_ORDERS_STORE_ID: "456", NUVEMSHOP_ORDERS_TOKEN: `${token}\r\n` },
+  ]) {
+    assert.equal(readRuntime({ ...production, ...vars }).ordersCredentials, null);
+  }
+  const demo = readRuntime({ ...local, NUVEMSHOP_STORE_ID: "", NUVEMSHOP_DEMO_STORE_ID: "456",
+    NUVEMSHOP_ORDERS_STORE_ID: "456", NUVEMSHOP_ORDERS_TOKEN: token });
+  assert.equal(demo.ordersCredentials, null);
+});
 it("compatibilidade com ID antigo da demo é apenas local", () => {
   assert.equal(readRuntime({ ...local, NUVEMSHOP_STORE_ID: "", NUVEMSHOP_DEMO_STORE_ID: "456" }).integration.storeId, "456");
   assert.throws(() => readRuntime({ ...production, NUVEMSHOP_DEMO_STORE_ID: "456" }));

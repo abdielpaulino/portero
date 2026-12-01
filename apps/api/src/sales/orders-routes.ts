@@ -1,11 +1,16 @@
 import { Router } from "express";
 import { createSessionService, type AuthContext } from "../auth/session.js";
 import { NuvemshopError } from "../nuvemshop/oauth.js";
-import { OrdersError, type createOrdersClient } from "../nuvemshop/orders.js";
+import { OrdersError, type createOrdersClient, type OrdersCredentials } from "../nuvemshop/orders.js";
 import type { SalesRepository } from "./repository.js";
 import { currentMonth } from "./routes.js";
 
-export type OrdersOptions = { repository: Pick<SalesRepository, "store" | "period">; client: ReturnType<typeof createOrdersClient> };
+export type OrdersOptions = {
+  repository: Pick<SalesRepository, "store" | "period">;
+  client: ReturnType<typeof createOrdersClient>;
+  // undefined usa a credencial da loja, null indica configuração dedicada inválida.
+  credentials?: OrdersCredentials | null;
+};
 export function createOrdersRouter(secret: string, options?: OrdersOptions) {
   const router = Router();
   router.use((_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); });
@@ -19,8 +24,14 @@ export function createOrdersRouter(secret: string, options?: OrdersOptions) {
       if (Object.keys(req.query).some(key => !["page", "periodo"].includes(key)) || typeof page !== "string" || !/^[1-9]\d{0,5}$/.test(page) || typeof month !== "string") throw new NuvemshopError(400, "Página ou período inválido.");
       const auth = res.locals.auth as AuthContext;
       const store = await options.repository.store(auth);
+      const credentials = options.credentials;
+      if (credentials === null) throw new OrdersError(503, "Confira a configuração da credencial de pedidos.", "ONLINE_ORDERS_CONFIGURATION");
+      if (credentials && (credentials.storeId !== store.nuvemshopStoreId || store.id !== auth.lojaId)) {
+        throw new NuvemshopError(403, "Pedidos indisponíveis para esta conta e loja.");
+      }
       const period = await options.repository.period(month);
-      res.json(await options.client.list(store, period, Number(page)));
+      const ordersStore = credentials ? { ...store, accessToken: credentials.accessToken } : store;
+      res.json(await options.client.list(ordersStore, period, Number(page)));
     } catch (error) {
       if (error instanceof OrdersError) {
         console.warn("GET /sales/online-orders", { code: error.code, upstreamStatus: error.upstreamStatus });

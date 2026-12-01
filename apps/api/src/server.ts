@@ -39,7 +39,7 @@ const app = createApp({
   conferences: runtime.conferencesEnabled ? createConferenceRepository(pool, integration.storeId) : undefined,
   settings, cronSecret: process.env.CRON_SECRET,
   sales: runtime.externalSalesEnabled ? { repository: salesRepository, products: createProductsClient(integration.userAgent), stock } : undefined,
-  orders: runtime.onlineOrdersEnabled ? { repository: salesRepository, client: createOrdersClient(integration.userAgent) } : undefined,
+  orders: runtime.onlineOrdersEnabled ? { repository: salesRepository, client: createOrdersClient(integration.userAgent), credentials: runtime.ordersCredentials } : undefined,
   inventory: { repository: inventoryRepository, client: createProductsClient(integration.userAgent) },
   nuvemshop: config ? { config, client: createNuvemshopClient(config), repository: nuvemshopRepository } : undefined,
 });
