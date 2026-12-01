@@ -20,6 +20,11 @@ export class OrdersError extends NuvemshopError {
   }
 }
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+async function isEmptyOrdersList(response: Response) {
+  if (response.status !== 404 || response.headers.get("x-total-count") !== "0") return false;
+  const body: unknown = await response.json().catch(() => null);
+  return record(body) && body.code === 404 && body.description === "Last page is 0";
+}
 function amount(value: unknown) { try { return money(cents(value)); } catch { return null; } }
 export function summarizeOrders(items: OnlineOrder[]) {
   const groups = new Map<string, { moeda: string | null; valorPedidos: string; quantidade: number; pagamentosPendentes: number; incompletos: number }>();
@@ -54,8 +59,9 @@ export function createOrdersClient(userAgent: string, fetcher: typeof fetch = fe
       upstreamStatus = response.status;
       if (upstreamStatus === 401 || upstreamStatus === 403) throw new OrdersError(503, "A Nuvemshop recusou o acesso aos pedidos. Confira o token e a autorização read_orders.", "ONLINE_ORDERS_AUTHORIZATION", upstreamStatus);
       if (upstreamStatus === 429) throw new OrdersError(503, "Limite de consultas da Nuvemshop atingido.", "ONLINE_ORDERS_RATE_LIMITED", upstreamStatus);
-      if (!response.ok) throw new OrdersError(502, "Não foi possível consultar os pedidos.", "ONLINE_ORDERS_UPSTREAM", upstreamStatus);
-      const value: unknown = await response.json();
+      const empty = !response.ok && await isEmptyOrdersList(response);
+      if (!response.ok && !empty) throw new OrdersError(502, "Não foi possível consultar os pedidos.", "ONLINE_ORDERS_UPSTREAM", upstreamStatus);
+      const value: unknown = empty ? [] : await response.json();
       if (!Array.isArray(value) || value.length > 50) throw new Error();
       const items: OnlineOrder[] = value.map<OnlineOrder>(value => {
         if (!record(value) || !/^[1-9]\d*$/.test(String(value.id)) || (typeof value.id === "number" && !Number.isSafeInteger(value.id))

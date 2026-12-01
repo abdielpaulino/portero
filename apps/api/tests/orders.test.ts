@@ -29,6 +29,31 @@ it("read_orders ausente, paginação remota indevida e outra loja não provocam 
   await assert.rejects(createOrdersClient("PORTERO", async () => Response.json([order], { headers: { link: '<https://outro.test/123/orders?page=2>; rel="next"' } })).list(store, period, 1));
   await assert.rejects(createOrdersClient("PORTERO", async () => Response.json([{ ...order, store_id: 999 }])).list(store, period, 1));
 });
+it("aceita o 404 de lista vazia confirmado pela última página zero e pelo total zero", async () => {
+  const result = await createOrdersClient("PORTERO", async () => Response.json(
+    { code: 404, message: "Not Found", description: "Last page is 0" },
+    { status: 404, headers: { "x-total-count": "0" } },
+  )).list(store, period, 1);
+  assert.equal(result.periodo, period.periodo);
+  assert.equal(result.page, 1);
+  assert.equal(result.hasMore, false);
+  assert.deepEqual(result.items, []);
+  assert.deepEqual(result.totais, []);
+  assert.equal(result.recebidoNoMes, null);
+});
+it("outros 404 continuam como erro do provedor", async () => {
+  const emptyPage = { code: 404, message: "Not Found", description: "Last page is 0" };
+  for (const response of [
+    Response.json({ code: 404, message: "Not Found" }, { status: 404 }),
+    Response.json({ ...emptyPage, description: "Order not found" }, { status: 404, headers: { "x-total-count": "0" } }),
+    Response.json(emptyPage, { status: 404 }),
+    Response.json(emptyPage, { status: 404, headers: { "x-total-count": "1" } }),
+    new Response("<h1>Not Found</h1>", { status: 404, headers: { "x-total-count": "0" } }),
+  ]) {
+    await assert.rejects(createOrdersClient("PORTERO", async () => response).list(store, period, 1),
+      { status: 502, code: "ONLINE_ORDERS_UPSTREAM", upstreamStatus: 404 });
+  }
+});
 it("mantém limites do período e paginação sem inventar recebido pelo status pago", async () => {
   const result = await createOrdersClient("PORTERO", async () => Response.json([
     { ...order, id: 2, created_at: "2026-11-01T02:59:59Z" }, { ...order, payment_status: "paid" }], { headers: { "x-total-count": "51" } })).list(store, period, 1);
