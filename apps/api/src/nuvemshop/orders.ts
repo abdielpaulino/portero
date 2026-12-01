@@ -5,6 +5,12 @@ import { cents, money } from "../sales/domain.js";
 
 export type OnlineOrder = { id: string; storeId: string; numero: string; origem: "nuvemshop"; canal: "loja_online";
   criadoEm: string; status: string; pagamento: string; moeda: string | null; valorProdutos: string | null; totalPedido: string | null };
+export type OrdersCredentials = { storeId: string; accessToken: string };
+
+export function isOrdersAccessToken(value: string) {
+  return /^[\x21-\x7e]{1,4096}$/.test(value);
+}
+
 type OrdersErrorCode = "ONLINE_ORDERS_CONFIGURATION" | "ONLINE_ORDERS_AUTHORIZATION" | "ONLINE_ORDERS_RATE_LIMITED"
   | "ONLINE_ORDERS_TIMEOUT" | "ONLINE_ORDERS_UPSTREAM" | "ONLINE_ORDERS_INVALID_RESPONSE";
 
@@ -33,7 +39,7 @@ export function summarizeOrders(items: OnlineOrder[]) {
 }
 export function createOrdersClient(userAgent: string, fetcher: typeof fetch = fetch, timeoutMs = 10_000) {
   return { async list(store: StoreCredentials, period: Period, page: number) {
-    if (!/^[1-9]\d*$/.test(store.nuvemshopStoreId) || !/^[\x21-\x7e]{1,4096}$/.test(store.accessToken) || !userAgent.trim() || /[\r\n]/.test(userAgent)) {
+    if (!/^[1-9]\d*$/.test(store.nuvemshopStoreId) || !isOrdersAccessToken(store.accessToken) || !userAgent.trim() || /[\r\n]/.test(userAgent)) {
       throw new OrdersError(503, "Credenciais de consulta indisponíveis.", "ONLINE_ORDERS_CONFIGURATION");
     }
     const url = new URL(`https://api.nuvemshop.com.br/2025-03/${store.nuvemshopStoreId}/orders`);

@@ -9,6 +9,7 @@ it("composição publicada com as três flags false usa somente o banco original
   const values = { NODE_ENV: "production", DATABASE_URL: "postgresql://offline:offline@127.0.0.1:1/offline?sslmode=require",
     JWT_SECRET: "segredo-ficticio-publicacao-com-mais-de-32-bytes", WEB_ORIGIN: "https://web.example.test", API_PUBLIC_URL: "https://api.example.test",
     NUVEMSHOP_STORE_ID: "123", NUVEMSHOP_USER_AGENT: "PORTERO (teste@example.test)", NUVEMSHOP_CLIENT_ID: "42", NUVEMSHOP_CLIENT_SECRET: "aplicativo-ficticio",
+    NUVEMSHOP_ORDERS_STORE_ID: "123", NUVEMSHOP_ORDERS_TOKEN: "token-ficticio-de-pedidos",
     STOCK_DECREASES_ENABLED: "false", EXTERNAL_SALES_ENABLED: "false", ONLINE_ORDERS_ENABLED: "false", VERCEL_ENV: "production",
     INVITATIONS_ENABLED: "false", STOCK_CONFERENCES_ENABLED: "false", STORE_SETTINGS_ENABLED: "false", STOCK_NOTIFICATIONS_ENABLED: "false", CRON_SECRET: "", STOCK_ALERT_FROM_EMAIL: "",
     NUVEMSHOP_DEMO_STORE_ID: "", PORTERO_INSTALLATION_ID: "", INSTALLATION_ADMIN_TOKEN: "", RESEND_API_KEY: "", PRIVACY_FROM_EMAIL: "", PRIVACY_MERCHANT_EMAIL: "" };
@@ -40,6 +41,7 @@ it("composição publicada com as três flags false usa somente o banco original
     if (String(input).startsWith("http://127.0.0.1:")) return nativeFetch(input, init);
     assert.equal(init?.method, "GET");
     assert.match(String(input), /^https:\/\/api\.nuvemshop\.com\.br\/2025-03\/123\/products\?/);
+    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer token-ficticio");
     return Response.json([]);
   };
   let server: import("node:http").Server | undefined;
